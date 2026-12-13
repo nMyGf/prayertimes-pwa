@@ -1,5 +1,7 @@
 "use client"
 
+import { escapeHtml } from "@/lib/utils"
+
 import { useEffect, useRef, useState } from "react"
 import { useGoogleMaps } from "@/hooks/use-google-maps"
 import { usePrayerCalculations } from "@/hooks/use-prayer-calculations"
@@ -732,7 +734,7 @@ if (closeButton) {
                     <span style="font-size: 12px;">📍</span>
                     <div style="flex: 1;">
                       <div style="font-size: 10px; font-weight: bold; color: white;">${getCurrentT().Address}</div>
-                      <div style="font-size: 11px; font-weight: bold; color: #fbbf24; line-height: 1.3;">${result.locationName}</div>
+                      <div style="font-size: 11px; font-weight: bold; color: #fbbf24; line-height: 1.3;">${escapeHtml(result.locationName)}</div>
                     </div>
                   </div>
                 </div>
@@ -770,7 +772,7 @@ if (closeButton) {
           infoWindow.setContent(`
             <div style="padding: 15px; color: #ea4335; background: rgba(0,0,0,0.9); border-radius: 10px; text-align: center;">
               <h3>❌ Error</h3>
-              <p>${error}</p>
+              <p>${escapeHtml(String(error))}</p>
             </div>
           `)
           infoWindow.setPosition(event.latLng)
@@ -947,7 +949,7 @@ if (closeButton) {
                       <span style="font-size: 12px;">📍</span>
                       <div style="flex: 1;">
                         <div style="font-size: 10px; font-weight: bold; color: white;">${getCurrentT().Address}</div>
-                        <div style="font-size: 11px; font-weight: bold; color: #fbbf24; line-height: 1.3;">${result.locationName}</div>
+                        <div style="font-size: 11px; font-weight: bold; color: #fbbf24; line-height: 1.3;">${escapeHtml(result.locationName)}</div>
                       </div>
                     </div>
                   </div>

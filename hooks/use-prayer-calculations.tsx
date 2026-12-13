@@ -3,7 +3,10 @@
 import { useCallback } from "react"
 import { useTranslation } from "@/hooks/use-translation"
 
-const GOOGLE_MAPS_API_KEY = "AIzaSyBJvmCNWOi3YMMLneoTH4zlRHoR5rHUVyE"
+// The Maps JavaScript key is public by design and must be restricted to this
+// site in Google Cloud. Timezone and geocoding lookups go through our own
+// API routes so the server-side key never reaches the browser.
+const HAS_MAPS_KEY = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY)
 
 // Country methods mapping for Al-Adhan API
 const countryMethods = {
@@ -57,7 +60,7 @@ export function usePrayerCalculations() {
   const getRealTimezone = useCallback(async (lat: number, lng: number) => {
     const timestamp = Math.floor(Date.now() / 1000)
 
-    if (!GOOGLE_MAPS_API_KEY) {
+    if (!HAS_MAPS_KEY) {
       console.warn("Google Maps API key is missing, using fallback timezone calculation")
       return {
         offset: Math.round(lng / 15),
@@ -67,7 +70,7 @@ export function usePrayerCalculations() {
 
     try {
       const response = await fetch(
-        `https://maps.googleapis.com/maps/api/timezone/json?location=${lat},${lng}&timestamp=${timestamp}&key=${GOOGLE_MAPS_API_KEY}`,
+        `/api/timezone?lat=${lat}&lng=${lng}&timestamp=${timestamp}`,
       )
       const data = await response.json()
 
@@ -94,7 +97,7 @@ export function usePrayerCalculations() {
   }, [])
 
   const getLocationName = useCallback(async (lat: number, lng: number, lang: string) => {
-    if (!GOOGLE_MAPS_API_KEY) {
+    if (!HAS_MAPS_KEY) {
       console.warn("Google Maps API key is missing, using fallback location name")
       return {
         name: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
@@ -104,7 +107,7 @@ export function usePrayerCalculations() {
 
     try {
       const response = await fetch(
-        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&language=${lang}&key=${GOOGLE_MAPS_API_KEY}`,
+        `/api/geocode?lat=${lat}&lng=${lng}&lang=${encodeURIComponent(lang)}`,
       )
       const data = await response.json()
 
@@ -131,7 +134,7 @@ export function usePrayerCalculations() {
 
   const getElevation = useCallback(async (lat: number, lng: number) => {
     return new Promise<number>((resolve) => {
-      if (!GOOGLE_MAPS_API_KEY || typeof window === "undefined" || !window.google || !window.google.maps) {
+      if (!HAS_MAPS_KEY || typeof window === "undefined" || !window.google || !window.google.maps) {
         console.warn("Google Maps Elevation Service not available, using default elevation")
         resolve(0)
         return
@@ -331,8 +334,7 @@ export function usePrayerCalculations() {
       // ALWAYS include custom angles in the API URL - this is the key fix!
       const apiUrl = `https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lng}&method=${methodToUse}&school=${school}&fajr=${fajrAngle}&isha=${ishaAngle}`
 
-      console.log("API URL with custom angles:", apiUrl) // Debug log to verify angles are being sent
-
+      
       try {
         const response = await fetch(apiUrl)
         const data = await response.json()

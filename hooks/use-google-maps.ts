@@ -13,7 +13,7 @@ export function useGoogleMaps() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const apiKey = "AIzaSyBJvmCNWOi3YMMLneoTH4zlRHoR5rHUVyE"
+    const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
 
     if (!apiKey) {
       setError(
