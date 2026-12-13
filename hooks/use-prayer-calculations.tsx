@@ -3,10 +3,22 @@
 import { useCallback } from "react"
 import { useTranslation } from "@/hooks/use-translation"
 
-// The Maps JavaScript key is public by design and must be restricted to this
-// site in Google Cloud. Timezone and geocoding lookups go through our own
-// API routes so the server-side key never reaches the browser.
+// The Maps JavaScript key is public by design: restrict it to this site's
+// domain in Google Cloud. It is the only key the app needs.
 const HAS_MAPS_KEY = Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY)
+
+// Current UTC offset in hours for an IANA time zone, e.g. "Asia/Riyadh" -> 3.
+function getUtcOffsetHours(timeZone: string): number | null {
+  try {
+    const now = new Date()
+    const local = new Date(now.toLocaleString("en-US", { timeZone }))
+    const utc = new Date(now.toLocaleString("en-US", { timeZone: "UTC" }))
+    const hours = (local.getTime() - utc.getTime()) / 3600000
+    return Math.round(hours * 4) / 4
+  } catch {
+    return null
+  }
+}
 
 // Country methods mapping for Al-Adhan API
 const countryMethods = {
@@ -58,77 +70,46 @@ export function usePrayerCalculations() {
   const { t } = useTranslation("en") // Default language
 
   const getRealTimezone = useCallback(async (lat: number, lng: number) => {
-    const timestamp = Math.floor(Date.now() / 1000)
-
-    if (!HAS_MAPS_KEY) {
-      console.warn("Google Maps API key is missing, using fallback timezone calculation")
-      return {
-        offset: Math.round(lng / 15),
-        timeZoneId: null,
-      }
-    }
+    const fallback = { offset: Math.round(lng / 15), timeZoneId: null as any }
 
     try {
-      const response = await fetch(
-        `/api/timezone?lat=${lat}&lng=${lng}&timestamp=${timestamp}`,
-      )
+      // Aladhan returns the IANA time zone for any coordinates, so no Google key is needed here.
+      const response = await fetch(`https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lng}`)
       const data = await response.json()
+      const timeZoneId: string | undefined = data?.data?.meta?.timezone
 
-      if (data.status === "OK") {
-        const offsetHours = (data.rawOffset + data.dstOffset) / 3600
-        return {
-          offset: Math.round(offsetHours * 2) / 2,
-          timeZoneId: data.timeZoneId,
-        }
-      } else {
-        console.warn("Google Maps Timezone API error:", data.status)
-        return {
-          offset: Math.round(lng / 15),
-          timeZoneId: null,
-        }
+      if (data.code !== 200 || !timeZoneId) {
+        console.warn("Aladhan timezone lookup failed:", data?.status)
+        return fallback
       }
+
+      return { offset: getUtcOffsetHours(timeZoneId) ?? fallback.offset, timeZoneId }
     } catch (error) {
-      console.warn("Timezone API request failed:", error)
-      return {
-        offset: Math.round(lng / 15),
-        timeZoneId: null,
-      }
+      console.warn("Timezone request failed:", error)
+      return fallback
     }
   }, [])
 
   const getLocationName = useCallback(async (lat: number, lng: number, lang: string) => {
-    if (!HAS_MAPS_KEY) {
-      console.warn("Google Maps API key is missing, using fallback location name")
-      return {
-        name: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-        geocodeResult: null,
-      }
+    const fallback = { name: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, geocodeResult: null as any }
+
+    if (!HAS_MAPS_KEY || typeof window === "undefined" || !window.google?.maps?.Geocoder) {
+      console.warn("Google Maps Geocoder not available, using fallback location name")
+      return fallback
     }
 
     try {
-      const response = await fetch(
-        `/api/geocode?lat=${lat}&lng=${lng}&lang=${encodeURIComponent(lang)}`,
-      )
-      const data = await response.json()
+      // The Maps JavaScript Geocoder works with the same browser key that loads the map.
+      const geocoder = new window.google.maps.Geocoder()
+      const { results } = await geocoder.geocode({ location: { lat, lng }, language: lang } as any)
 
-      if (data.status === "OK" && data.results[0]) {
-        return {
-          name: data.results[0].formatted_address,
-          geocodeResult: data.results[0],
-        }
-      } else {
-        console.warn("Google Maps Geocoding API error:", data.status)
-        return {
-          name: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-          geocodeResult: null,
-        }
+      if (results && results[0]) {
+        return { name: results[0].formatted_address, geocodeResult: results[0] }
       }
+      return fallback
     } catch (error) {
-      console.warn("Geocoding API request failed:", error)
-      return {
-        name: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-        geocodeResult: null,
-      }
+      console.warn("Geocoding request failed:", error)
+      return fallback
     }
   }, [])
 
